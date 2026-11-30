@@ -356,7 +356,6 @@
   <script>
     const DB_URL = "https://air-station-capstone-default-rtdb.firebaseio.com/.json";
     const OFFLINE_LIMIT_MS = 15000;
-    const OFFLINE_STORAGE_KEY = "air_station_offline_since_ms";
 
     const MODES = {
       normal: {
@@ -392,30 +391,8 @@
 
     let lastPayloadSignature = null;
     let lastLiveUpdateAt = null;
-    const pageOpenedAt = Date.now();
     let wasOffline = true;
     let recoveryNoticeUntil = 0;
-
-    function getStoredOfflineSince() {
-      try {
-        const v = Number(localStorage.getItem(OFFLINE_STORAGE_KEY) || "0");
-        return Number.isFinite(v) && v > 0 ? v : 0;
-      } catch (e) {
-        return 0;
-      }
-    }
-
-    function setStoredOfflineSince(ms) {
-      try {
-        localStorage.setItem(OFFLINE_STORAGE_KEY, String(ms));
-      } catch (e) {}
-    }
-
-    function clearStoredOfflineSince() {
-      try {
-        localStorage.removeItem(OFFLINE_STORAGE_KEY);
-      } catch (e) {}
-    }
 
     function switchTab(tab) {
       activeTab = tab;
@@ -596,17 +573,6 @@
         Number(match[4]), Number(match[5]), Number(match[6])
       );
       return isNaN(d.getTime()) ? null : d.getTime();
-    }
-
-    function formatElapsed(ms) {
-      const totalSec = Math.max(0, Math.floor(ms / 1000));
-      if (totalSec < 60) return totalSec + "초";
-      const totalMin = Math.floor(totalSec / 60);
-      const sec = totalSec % 60;
-      if (totalMin < 60) return totalMin + "분 " + sec + "초";
-      const hr = Math.floor(totalMin / 60);
-      const min = totalMin % 60;
-      return hr + "시간 " + min + "분";
     }
 
     function setConnPill(isOnline, text) {
@@ -915,24 +881,6 @@
       const isNoFreshStream = sinceBrowserUpdateMs > OFFLINE_LIMIT_MS;
       const isDeviceOffline = (deviceTsMs !== null) ? (isTsStale || isNoFreshStream) : isNoFreshStream;
 
-      let offlineDurationMs = 0;
-      if (isDeviceOffline) {
-        if (deviceTsMs !== null) {
-          clearStoredOfflineSince();
-          offlineDurationMs = Math.max(sinceDeviceTsMs, (lastLiveUpdateAt !== null ? sinceBrowserUpdateMs : 0));
-        } else {
-          let storedSince = getStoredOfflineSince();
-          if (!storedSince) {
-            storedSince = (lastLiveUpdateAt !== null) ? lastLiveUpdateAt : pageOpenedAt;
-            setStoredOfflineSince(storedSince);
-          }
-          offlineDurationMs = Math.max(0, now - storedSince);
-        }
-      } else {
-        clearStoredOfflineSince();
-      }
-
-      // 루트 timestamp가 "동기화 대기중"이면 z_history의 마지막 정상 전송 시각을 함께 표시
       const { records } = extractHistoryRecords(data);
       const validHistRecs = records.filter(r => r.tsMs !== null);
       const lastSyncedHist = validHistRecs.length > 0 ? validHistRecs[validHistRecs.length - 1] : null;
@@ -954,7 +902,7 @@
         wasOffline = true;
         recoveryEl.classList.remove("show");
         grid.classList.add("dimmed");
-        setConnPill(false, "기기 오프라인 (연결 끊김) · " + formatElapsed(offlineDurationMs) + " 경과");
+        setConnPill(false, "기기 오프라인 (연결 끊김)");
 
         banner.className = "banner offline";
         pTag.className = "priority-tag";
@@ -973,8 +921,7 @@
       }
       recoveryEl.classList.toggle("show", now < recoveryNoticeUntil);
 
-      const liveSec = Math.floor(sinceBrowserUpdateMs / 1000);
-      setConnPill(true, "기기 온라인 · 연결됨 (" + liveSec + "초 전 수신)");
+      setConnPill(true, "기기 온라인 · 연결됨");
 
       if (sensorErrors.length > 0) {
         banner.className = "banner offline";
@@ -1038,14 +985,12 @@
           if (tsMs !== null && (now - tsMs) <= OFFLINE_LIMIT_MS && (now - tsMs) >= -60000) {
             lastLiveUpdateAt = now;
             wasOffline = false;
-            clearStoredOfflineSince();
           }
         } else if (sig !== lastPayloadSignature) {
           lastPayloadSignature = sig;
           const tsMs = parseDeviceTimestamp(data.timestamp);
           if (tsMs === null || (now - tsMs) <= OFFLINE_LIMIT_MS) {
             lastLiveUpdateAt = now;
-            clearStoredOfflineSince();
           }
         }
 
