@@ -13,7 +13,6 @@
     header h1 { font-size: 21px; font-weight: 800; color: #1f2937; }
     header p { font-size: 12.5px; color: #6b7280; margin-top: 3px; }
 
-    /* 기기 실시간 연결 상태 표시 바 */
     .conn-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
     .conn-pill {
       display: inline-flex; align-items: center; gap: 6px;
@@ -31,7 +30,6 @@
       50% { opacity: 0.25; }
     }
 
-    /* 상단 2단 메인 탭 */
     .main-tabs {
       display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
       background: #e5e7eb; padding: 4px; border-radius: 14px; margin-bottom: 12px;
@@ -48,7 +46,6 @@
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
 
-    /* 재연결 복구 알림 바 */
     .recovery-alert {
       display: none;
       background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46;
@@ -57,7 +54,6 @@
     }
     .recovery-alert.show { display: block; }
 
-    /* 공간·대상별 맞춤 기준 모드 선택 바 */
     .mode-wrap { margin-bottom: 12px; }
     .mode-bar {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
@@ -74,7 +70,6 @@
       text-align: center; font-size: 11px; color: #6b7280; margin-top: 5px;
     }
 
-    /* 종합 점수 + 맞춤형 행동 지침 배너 */
     .banner {
       background: #fff; border-radius: 16px; padding: 18px 16px; text-align: center;
       box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 14px;
@@ -100,7 +95,6 @@
     .banner.warn .priority-tag { background: #fef3c7; color: #92400e; }
     .banner.bad  .priority-tag { background: #fee2e2; color: #991b1b; }
 
-    /* 통합 공기질 점수 뱃지 */
     .score-pill {
       display: none; align-items: center; gap: 4px;
       font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px;
@@ -124,7 +118,6 @@
     }
     .banner.offline .banner-desc { background: #fee2e2; color: #7f1d1d; }
 
-    /* 센서 카드 그리드 */
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; transition: opacity 0.3s; }
     .grid.dimmed { opacity: 0.45; }
 
@@ -148,7 +141,6 @@
     .badge.bad  { background: #fee2e2; color: #991b1b; }
     .badge.wait { background: #dbeafe; color: #1e40af; }
 
-    /* ===== 두 번째 탭: 추이 그래프 & 데이터 안정성 ===== */
     .panel-card {
       background: #fff; border-radius: 16px; padding: 16px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 14px;
@@ -184,7 +176,6 @@
     .mini-stat-label { font-size: 11px; color: #6b7280; margin-bottom: 2px; }
     .mini-stat-val { font-size: 14px; font-weight: 800; color: #111827; }
 
-    /* 안정성 KPI 3칸 */
     .kpi-grid {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;
     }
@@ -198,7 +189,6 @@
     .kpi-box.highlight .kpi-val { color: #047857; }
     .kpi-sub { font-size: 10px; color: #6b7280; margin-top: 2px; }
 
-    /* 최근 수신/복구 로그 목록 */
     .log-title { font-size: 12px; font-weight: 700; color: #4b5563; margin-bottom: 8px; }
     .log-list { display: flex; flex-direction: column; gap: 6px; }
     .log-item {
@@ -225,7 +215,7 @@
     </header>
 
     <div class="conn-wrap">
-      <div id="conn-pill" class="conn-pill">
+      <div id="conn-pill" class="conn-pill offline">
         <span class="dot"></span>
         <span id="conn-text">연결 상태 확인 중...</span>
       </div>
@@ -240,7 +230,6 @@
       <button id="tab-btn-stats" class="tab-btn" onclick="switchTab('stats')">추이 · 안정성</button>
     </div>
 
-    <!-- ==================== TAB 1: 실시간 모니터링 ==================== -->
     <div id="view-live" class="tab-panel active">
       <div class="mode-wrap">
         <div class="mode-bar">
@@ -251,17 +240,17 @@
         <div id="mode-criteria-text" class="mode-criteria">적용 기준: CO₂ 1,000ppm · PM2.5 35㎍/㎥ · HCHO 0.10㎎/㎥</div>
       </div>
 
-      <div id="banner" class="banner wait">
+      <div id="banner" class="banner offline">
         <div class="banner-top">
           <span class="banner-label">맞춤형 공기질 행동 지침</span>
           <span id="priority-tag" class="priority-tag"></span>
           <span id="score-pill" class="score-pill"></span>
         </div>
-        <div id="banner-status" class="banner-status">데이터 불러오는 중...</div>
-        <div id="banner-desc" class="banner-desc">센서와 연결을 확인하고 있습니다.</div>
+        <div id="banner-status" class="banner-status">연결 상태 확인 중...</div>
+        <div id="banner-desc" class="banner-desc">데이터 수신 여부를 확인하고 있습니다.</div>
       </div>
 
-      <div id="cards-grid" class="grid">
+      <div id="cards-grid" class="grid dimmed">
         <div class="card" id="temp-card">
           <div class="card-title">온도 (BME280)</div>
           <div class="card-value"><b id="temp-val">--</b><span>°C</span></div>
@@ -294,7 +283,6 @@
       </div>
     </div>
 
-    <!-- ==================== TAB 2: 추이 · 안정성 ==================== -->
     <div id="view-stats" class="tab-panel">
       <div class="panel-card">
         <div class="panel-head">
@@ -367,7 +355,7 @@
 
   <script>
     const DB_URL = "https://air-station-capstone-default-rtdb.firebaseio.com/.json";
-    const OFFLINE_LIMIT_MS = 30000;
+    const OFFLINE_LIMIT_MS = 10000; // 10초 이상 새 수신 없으면 즉시 연결 끊김 판정
 
     const MODES = {
       normal: {
