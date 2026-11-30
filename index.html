@@ -246,8 +246,8 @@
           <span id="priority-tag" class="priority-tag"></span>
           <span id="score-pill" class="score-pill"></span>
         </div>
-        <div id="banner-status" class="banner-status">연결 상태 확인 중...</div>
-        <div id="banner-desc" class="banner-desc">데이터 수신 여부를 확인하고 있습니다.</div>
+        <div id="banner-status" class="banner-status">⚠️ 장치 연결 끊김</div>
+        <div id="banner-desc" class="banner-desc">새 데이터 수신을 확인하고 있습니다.</div>
       </div>
 
       <div id="cards-grid" class="grid dimmed">
@@ -355,7 +355,8 @@
 
   <script>
     const DB_URL = "https://air-station-capstone-default-rtdb.firebaseio.com/.json";
-    const OFFLINE_LIMIT_MS = 10000; // 10초 이상 새 수신 없으면 즉시 연결 끊김 판정
+    const STALE_LIMIT_MS = 0;      // 기기 timestamp가 현재보다 과거면 즉시 연결 끊김 판정
+    const LIVE_GRACE_MS = 10000;   // 새로고침 후 실제 새 데이터가 들어온 뒤 유지되는 온라인 허용 시간
 
     const MODES = {
       normal: {
@@ -390,8 +391,8 @@
     let cachedData = null;
 
     let lastPayloadSignature = null;
-    let lastLiveUpdateAt = null;
-    let wasOffline = false;
+    let lastLiveUpdateAt = null;   // 현재 브라우저 세션에서 실제로 새 데이터가 수신된 시각
+    let wasOffline = true;
     let recoveryNoticeUntil = 0;
 
     function switchTab(tab) {
@@ -885,21 +886,14 @@
       const sinceBrowserUpdateMs = (lastLiveUpdateAt !== null) ? (now - lastLiveUpdateAt) : Infinity;
       const sinceDeviceTsMs = (deviceTsMs !== null) ? (now - deviceTsMs) : Infinity;
 
-      let isDeviceOffline = false;
-      let offlineDurationMs = 0;
+      // 새로고침 시점에 이미 과거 시각이거나 아직 새 수신이 없으면 0초 대기 후 즉시 오프라인 판정
+      const isTsStale = (deviceTsMs !== null) && (sinceDeviceTsMs > STALE_LIMIT_MS);
+      const isNoFreshStream = sinceBrowserUpdateMs > LIVE_GRACE_MS;
+      const isDeviceOffline = isTsStale || isNoFreshStream;
 
-      if (deviceTsMs !== null) {
-        const ageMs = Math.max(sinceDeviceTsMs, sinceBrowserUpdateMs);
-        if (ageMs > OFFLINE_LIMIT_MS) {
-          isDeviceOffline = true;
-          offlineDurationMs = ageMs;
-        }
-      } else {
-        if (sinceBrowserUpdateMs > OFFLINE_LIMIT_MS) {
-          isDeviceOffline = true;
-          offlineDurationMs = sinceBrowserUpdateMs;
-        }
-      }
+      const offlineDurationMs = isTsStale
+        ? Math.max(sinceDeviceTsMs, (lastLiveUpdateAt !== null ? sinceBrowserUpdateMs : 0))
+        : (Number.isFinite(sinceBrowserUpdateMs) ? sinceBrowserUpdateMs : 0);
 
       const deviceTimeLabel = data.timestamp ? data.timestamp : "기록 없음";
       const nowStr = new Date().toLocaleTimeString("ko-KR");
@@ -917,8 +911,7 @@
         scorePill.className = "score-pill";
         bStatus.textContent = "⚠️ 장치 연결 끊김 (이전 기록 표시 중)";
         bDesc.textContent =
-          "마지막 수신(" + deviceTimeLabel + ") 이후 " + formatElapsed(offlineDurationMs) +
-          "째 새 데이터가 없습니다. 연결이 재개되면 자동으로 온라인 상태로 전환됩니다.";
+          "마지막 수신(" + deviceTimeLabel + ") 기준 새 데이터가 없습니다. 연결이 재개되면 자동으로 온라인 상태로 전환됩니다.";
         return;
       }
 
@@ -989,13 +982,14 @@
           action_guide: data.action_guide
         });
 
-        if (sig !== lastPayloadSignature) {
+        // 첫 로드 시점에는 과거 DB 값을 '방금 수신'으로 취급하지 않고, 이후 실제 변경이 올 때만 라이브 갱신으로 인정
+        if (lastPayloadSignature === null) {
+          lastPayloadSignature = sig;
+        } else if (sig !== lastPayloadSignature) {
           lastPayloadSignature = sig;
           const tsMs = parseDeviceTimestamp(data.timestamp);
-          if (tsMs === null || (now - tsMs) <= OFFLINE_LIMIT_MS) {
+          if (tsMs === null || (now - tsMs) <= LIVE_GRACE_MS) {
             lastLiveUpdateAt = now;
-          } else if (lastLiveUpdateAt === null) {
-            lastLiveUpdateAt = tsMs;
           }
         }
 
