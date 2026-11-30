@@ -456,6 +456,12 @@
       return hs.includes("알코올") || hs.includes("간섭");
     }
 
+    function toValidNum(val) {
+      if (val === undefined || val === null || val === "") return null;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : null;
+    }
+
     // 0~100점 통합 공기질 점수 계산
     function calculateAirScore(data, cfg) {
       let score = 100;
@@ -496,7 +502,6 @@
 
     // 복합 조건 분기 로직 (1~6순위 + 공간별 맞춤 기준 연동)
     function evaluateActionGuide(data, cfg) {
-      // 일반 실내 모드에서 아두이노가 직접 action_guide를 보낸 경우 최우선 반영
       if (activeMode === "normal" && data.action_guide && String(data.action_guide).trim() !== "") {
         const guide = String(data.action_guide).trim();
         if (guide.includes("유해가스") || guide.includes("HCHO")) {
@@ -528,7 +533,6 @@
       const temp = bmeValid  ? Number(data.temp) : 0;
       const humi = bmeValid  ? Number(data.humi) : 0;
 
-      // 1순위: HCHO 초과 (알코올 일시 간섭 제외)
       if (hchoValid && hcho > cfg.hchoLimit && !isAlcoholInterference(data)) {
         return {
           priority: "1순위", level: "bad",
@@ -536,7 +540,6 @@
           reason: "발암성 화학물질은 공기청정기 헤파필터로 제거 불가하므로 외부 배기가 필수입니다."
         };
       }
-      // 2순위: CO2 초과 AND PM2.5 양호
       if (co2Valid && co2 > cfg.co2Limit && (!pmValid || pm25 <= cfg.pmLimit)) {
         return {
           priority: "2순위", level: "warn",
@@ -546,7 +549,6 @@
             : "실내 미세먼지가 양호하므로 창문을 열어 CO₂를 빠르게 배출하세요."
         };
       }
-      // 3순위: CO2 초과 AND PM2.5 초과
       if (co2Valid && pmValid && co2 > cfg.co2Limit && pm25 > cfg.pmLimit) {
         return {
           priority: "3순위", level: "bad",
@@ -554,7 +556,6 @@
           reason: "CO₂ 해소와 입자상 물질 포집을 병행해야 하는 복합 오염 상태입니다."
         };
       }
-      // 4순위: CO2 양호 AND PM2.5 초과
       if (pmValid && pm25 > cfg.pmLimit && (!co2Valid || co2 <= cfg.co2Limit)) {
         return {
           priority: "4순위", level: "warn",
@@ -562,7 +563,6 @@
           reason: "CO₂가 정상이므로 창문을 열지 않고 내부 순환 청정만 가동하세요."
         };
       }
-      // 5순위: 고온다습
       if (bmeValid && humi >= cfg.humiHigh && temp >= cfg.tempHigh) {
         return {
           priority: "5순위", level: "warn",
@@ -570,7 +570,6 @@
           reason: "미생물·곰팡이 번식 및 HCHO 방출량 증가를 억제해야 합니다."
         };
       }
-      // 6순위: 전 항목 양호
       return {
         priority: "6순위", level: "good",
         title: "전 항목 양호: 현재 실내 공기질 유지(주기적 환기 권장)",
@@ -643,12 +642,12 @@
           tsStr,
           tsMs,
           shortTime: tsStr.length >= 16 ? tsStr.substring(11, 16) : timeKey.substring(0, 5),
-          temp: r["04_온도(BME280)"] !== undefined ? Number(r["04_온도(BME280)"]) : (r.temp !== undefined ? Number(r.temp) : null),
-          humi: r["05_습도(BME280)"] !== undefined ? Number(r["05_습도(BME280)"]) : (r.humi !== undefined ? Number(r.humi) : null),
-          co2:  r["06_이산화탄소(CO2)"] !== undefined ? Number(r["06_이산화탄소(CO2)"]) : (r.co2 !== undefined ? Number(r.co2) : null),
-          pm25: r["09_초미세먼지(PM2_5)"] !== undefined ? Number(r["09_초미세먼지(PM2_5)"]) : (r.pm25 !== undefined ? Number(r.pm25) : null),
-          hcho: r["12_포름알데히드(HCHO)"] !== undefined ? Number(r["12_포름알데히드(HCHO)"]) : (r.hcho !== undefined ? Number(r.hcho) : null),
-          status: r["14_연결상태"] || r.status || "측정중"
+          temp: toValidNum(r["02_온도(BME280)"] ?? r["04_온도(BME280)"] ?? r.temp),
+          humi: toValidNum(r["03_습도(BME280)"] ?? r["05_습도(BME280)"] ?? r.humi),
+          co2:  toValidNum(r["04_이산화탄소(CO2)"] ?? r["06_이산화탄소(CO2)"] ?? r.co2),
+          pm25: toValidNum(r["07_초미세먼지(PM2_5)"] ?? r["09_초미세먼지(PM2_5)"] ?? r.pm25),
+          hcho: toValidNum(r["10_포름알데히드(HCHO)"] ?? r["12_포름알데히드(HCHO)"] ?? r.hcho),
+          status: r["12_연결상태"] || r["14_연결상태"] || r.status || "측정중"
         };
       });
 
@@ -665,7 +664,6 @@
       const recoveredCount = records.filter(r => String(r.status).includes("다시 연결")).length;
       document.getElementById("stat-recovered").textContent = recoveredCount + "건";
 
-      // 최근 연속 세션(30분 이상 전원 꺼짐 구간 제외) 기준 수신 안정률 계산
       let rateText = "--%";
       const validTimeRecs = records.filter(r => r.tsMs !== null);
       if (validTimeRecs.length >= 2) {
@@ -684,7 +682,6 @@
       }
       document.getElementById("stat-rate").textContent = rateText;
 
-      // 최근 이력 5건 표시
       const logList = document.getElementById("history-log-list");
       if (records.length === 0) {
         logList.innerHTML = '<div class="chart-empty">아직 z_history 누적 기록이 없습니다.</div>';
@@ -695,7 +692,8 @@
           const summary = [
             r.co2 !== null ? "CO₂ " + r.co2 : null,
             r.pm25 !== null ? "PM " + r.pm25 : null,
-            r.hcho !== null ? "HCHO " + r.hcho.toFixed(3) : null
+            r.hcho !== null ? "HCHO " + r.hcho.toFixed(3) : null,
+            r.temp !== null ? "온도 " + r.temp.toFixed(1) + "°C" : null
           ].filter(Boolean).join(" · ") || "센서 안정화 중";
           return `
             <div class="log-item ${isRec ? "recovered" : ""}">
@@ -707,7 +705,6 @@
         }).join("");
       }
 
-      // SVG 추이 그래프 렌더링 (최근 최대 60건 = 약 30분)
       const metricMeta = {
         co2:  { label: "이산화탄소 (CO₂)", unit: "ppm",  limit: cfg.co2Limit,  digits: 0, color: "#059669" },
         pm25: { label: "초미세먼지 (PM2.5)", unit: "㎍/㎥", limit: cfg.pmLimit,   digits: 0, color: "#0284c7" },
@@ -743,7 +740,6 @@
       document.getElementById("chart-subtitle").textContent =
         `${dateLabel} · 최근 ${series.length}건 (${series[0].shortTime} ~ ${series[series.length - 1].shortTime})`;
 
-      // 추세 판정 (최근 값 vs 초반 평균)
       const firstVal = vals[0];
       const lastVal = vals[vals.length - 1];
       const delta = lastVal - firstVal;
@@ -759,7 +755,6 @@
         trendEl.className = "badge good";
       }
 
-      // SVG 좌표 계산
       const W = 360, H = 150;
       const padL = 38, padR = 14, padT = 16, padB = 22;
       const plotW = W - padL - padR;
@@ -786,28 +781,22 @@
             </linearGradient>
           </defs>
 
-          <!-- 가로 보조선 -->
           <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="#e5e7eb" stroke-width="1" />
           <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="#e5e7eb" stroke-width="1" />
           <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#d1d5db" stroke-width="1" />
 
-          <!-- 현재 모드 기준선 (빨간 점선) -->
           <line x1="${padL}" y1="${limitY.toFixed(1)}" x2="${W - padR}" y2="${limitY.toFixed(1)}" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 3" />
           <text x="${W - padR - 2}" y="${Math.max(padT + 9, limitY - 3).toFixed(1)}" text-anchor="end" fill="#ef4444" font-size="9.5" font-weight="700">기준 ${metricMeta.limit}</text>
 
-          <!-- 영역 및 꺾은선 -->
           <polygon points="${areaPts}" fill="url(#areaGrad)" />
           <polyline points="${pts}" fill="none" stroke="${metricMeta.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
 
-          <!-- 최신 측정값 포인트 -->
           <circle cx="${xPos(series.length - 1).toFixed(1)}" cy="${yPos(lastVal).toFixed(1)}" r="3.8" fill="${metricMeta.color}" stroke="#fff" stroke-width="1.5" />
 
-          <!-- Y축 눈금 -->
           <text x="${padL - 5}" y="${padT + 4}" text-anchor="end" fill="#6b7280" font-size="9.5">${yMax.toFixed(metricMeta.digits)}</text>
           <text x="${padL - 5}" y="${padT + plotH / 2 + 3}" text-anchor="end" fill="#6b7280" font-size="9.5">${((yMax + yMin) / 2).toFixed(metricMeta.digits)}</text>
           <text x="${padL - 5}" y="${padT + plotH + 3}" text-anchor="end" fill="#6b7280" font-size="9.5">${yMin.toFixed(metricMeta.digits)}</text>
 
-          <!-- X축 시간 -->
           <text x="${padL}" y="${H - 5}" text-anchor="start" fill="#6b7280" font-size="9.5">${series[0].shortTime}</text>
           <text x="${xPos(midIdx).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#6b7280" font-size="9.5">${series[midIdx].shortTime}</text>
           <text x="${W - padR}" y="${H - 5}" text-anchor="end" fill="#6b7280" font-size="9.5">${series[series.length - 1].shortTime}</text>
@@ -830,7 +819,6 @@
       let waitCount = 0;
       const sensorErrors = [];
 
-      // 1. 온도 & 습도 (BME280)
       if (data.bme_ok === false) {
         setCardError("temp-card", true);
         setCardError("humi-card", true);
@@ -854,7 +842,6 @@
         }
       }
 
-      // 2. 이산화탄소 (CM1107N)
       if (data.co2_ok === false) {
         setCardError("co2-card", true);
         document.getElementById("co2-val").textContent = "ERR";
@@ -874,7 +861,6 @@
         }
       }
 
-      // 3. 초미세먼지 (PM2009)
       if (data.pm_ok === false) {
         setCardError("pm25-card", true);
         document.getElementById("pm25-val").textContent = "ERR";
@@ -894,7 +880,6 @@
         }
       }
 
-      // 4. 포름알데히드 (HCHO)
       if (data.hcho_ok === false) {
         setCardError("hcho-card", true);
         document.getElementById("hcho-val").textContent = "ERR";
@@ -920,10 +905,8 @@
         }
       }
 
-      // 두 번째 탭 데이터(추이 그래프 + 안정성 통계)도 함께 최신화
       renderHistoryPanel(data);
 
-      // Wi-Fi 끊김(오프라인) 판정
       const deviceTsMs = parseDeviceTimestamp(data.timestamp);
       const sinceLastChangeMs = now - lastChangedAt;
       const isRecentlyChanged = hasConfirmedLive && (sinceLastChangeMs <= OFFLINE_LIMIT_MS);
@@ -978,7 +961,6 @@
       const liveSec = Math.floor(sinceLastChangeMs / 1000);
       setConnPill(true, "기기 온라인 · 실시간 수신 중 (" + liveSec + "초 전)");
 
-      // 종합 배너 표시: 1) 개별 센서 끊김 최우선, 2) 종합 점수 + 복합 조건 행동 지침
       if (sensorErrors.length > 0) {
         banner.className = "banner offline";
         pTag.className = "priority-tag";
