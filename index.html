@@ -891,11 +891,10 @@
       const isNoFreshStream = sinceBrowserUpdateMs > LIVE_GRACE_MS;
       const isDeviceOffline = isTsStale || isNoFreshStream;
 
-      const baseRefMs = (lastLiveUpdateAt !== null) ? lastLiveUpdateAt : pageOpenedAt;
-      const sinceBaseMs = now - baseRefMs;
-      const offlineDurationMs = isTsStale
-        ? Math.max(sinceDeviceTsMs, sinceBaseMs)
-        : sinceBaseMs;
+      const baseRefMs = (deviceTsMs !== null)
+        ? deviceTsMs
+        : ((lastLiveUpdateAt !== null) ? lastLiveUpdateAt : pageOpenedAt);
+      const offlineDurationMs = Math.max(0, now - baseRefMs);
 
       const deviceTimeLabel = data.timestamp ? data.timestamp : "기록 없음";
       const nowStr = new Date().toLocaleTimeString("ko-KR");
