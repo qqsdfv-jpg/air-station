@@ -391,7 +391,8 @@
     let cachedData = null;
 
     let lastPayloadSignature = null;
-    let lastLiveUpdateAt = null;   // 현재 브라우저 세션에서 실제로 새 데이터가 수신된 시각
+    let lastLiveUpdateAt = null;
+    const pageOpenedAt = Date.now();
     let wasOffline = true;
     let recoveryNoticeUntil = 0;
 
@@ -886,14 +887,15 @@
       const sinceBrowserUpdateMs = (lastLiveUpdateAt !== null) ? (now - lastLiveUpdateAt) : Infinity;
       const sinceDeviceTsMs = (deviceTsMs !== null) ? (now - deviceTsMs) : Infinity;
 
-      // 새로고침 시점에 이미 과거 시각이거나 아직 새 수신이 없으면 0초 대기 후 즉시 오프라인 판정
       const isTsStale = (deviceTsMs !== null) && (sinceDeviceTsMs > STALE_LIMIT_MS);
       const isNoFreshStream = sinceBrowserUpdateMs > LIVE_GRACE_MS;
       const isDeviceOffline = isTsStale || isNoFreshStream;
 
+      const baseRefMs = (lastLiveUpdateAt !== null) ? lastLiveUpdateAt : pageOpenedAt;
+      const sinceBaseMs = now - baseRefMs;
       const offlineDurationMs = isTsStale
-        ? Math.max(sinceDeviceTsMs, (lastLiveUpdateAt !== null ? sinceBrowserUpdateMs : 0))
-        : (Number.isFinite(sinceBrowserUpdateMs) ? sinceBrowserUpdateMs : 0);
+        ? Math.max(sinceDeviceTsMs, sinceBaseMs)
+        : sinceBaseMs;
 
       const deviceTimeLabel = data.timestamp ? data.timestamp : "기록 없음";
       const nowStr = new Date().toLocaleTimeString("ko-KR");
@@ -982,7 +984,6 @@
           action_guide: data.action_guide
         });
 
-        // 첫 로드 시점에는 과거 DB 값을 '방금 수신'으로 취급하지 않고, 이후 실제 변경이 올 때만 라이브 갱신으로 인정
         if (lastPayloadSignature === null) {
           lastPayloadSignature = sig;
         } else if (sig !== lastPayloadSignature) {
