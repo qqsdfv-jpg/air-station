@@ -355,7 +355,7 @@
 
   <script>
     const DB_URL = "https://air-station-capstone-default-rtdb.firebaseio.com/.json";
-    const OFFLINE_LIMIT_MS = 15000; // 보드 10초 주기 기준 15초 이상 새 수신 없으면 오프라인
+    const OFFLINE_LIMIT_MS = 15000;
     const OFFLINE_STORAGE_KEY = "air_station_offline_since_ms";
 
     const MODES = {
@@ -932,7 +932,20 @@
         clearStoredOfflineSince();
       }
 
-      const deviceTimeLabel = data.timestamp ? data.timestamp : "기록 없음";
+      // 루트 timestamp가 "동기화 대기중"이면 z_history의 마지막 정상 전송 시각을 함께 표시
+      const { records } = extractHistoryRecords(data);
+      const validHistRecs = records.filter(r => r.tsMs !== null);
+      const lastSyncedHist = validHistRecs.length > 0 ? validHistRecs[validHistRecs.length - 1] : null;
+
+      let deviceTimeLabel = "기록 없음";
+      if (deviceTsMs !== null) {
+        deviceTimeLabel = data.timestamp;
+      } else if (lastSyncedHist) {
+        deviceTimeLabel = lastSyncedHist.tsStr + " (이후 미동기화 전송)";
+      } else if (data.timestamp) {
+        deviceTimeLabel = data.timestamp;
+      }
+
       const nowStr = new Date().toLocaleTimeString("ko-KR");
       document.getElementById("last-update").innerHTML =
         "기기 마지막 전송: " + deviceTimeLabel + "<br>화면 확인 시각: " + nowStr;
